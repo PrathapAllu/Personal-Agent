@@ -1,14 +1,81 @@
-# Personal-Agent
+# Sales Insights AI
 
-Personal-Agent is a local only personal knowledge agent for quickly asking questions about your own information. Each user can provide their documents and data, then ask questions in natural language to find relevant details and get answers grounded in that information. The goal is to make personal knowledge easy to search and useful through conversation.
+Sales Insights AI is a local Python application that answers questions about your sales orders and uploaded invoices. It combines document search with read-only sales data tools, selects the right tool autonomously, maintains session context, and returns cited, traceable answers.
+
+## What it does
+
+- **Document Q&A with citations** — Upload PDF, TXT, or MD files. The app chunks, embeds, and indexes them, then answers questions with source filename and page references.
+- **Abstains when unsure** — If the documents do not contain enough evidence, the app says so instead of inventing an answer.
+- **Duplicate-safe re-indexing** — Stable chunk IDs prevent duplicate entries when documents are re-uploaded.
+- **Session context** — Conversation state is maintained per session so follow-up questions retain relevant context.
+
+## How to use it
+
+### Setup
+
+1. Clone the repository and create a virtual environment:
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate
+```
+
+2. Install dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+3. Get a free Gemini API key from [Google AI Studio](https://aistudio.google.com/app/apikey).
+
+4. Copy `.env.example` to `.env` and add your key:
+
+```bash
+copy .env.example .env
+```
+
+Edit `.env` and replace `your_gemini_api_key_here` with your actual API key.
+
+### Run
+
+Start the application:
+
+```bash
+python -m app.main
+```
+
+The app indexes documents from the `docs/` folder on startup, then prompts you to ask questions. Type `exit` or `quit` to stop.
+
+### Example questions
+
+- "What are the line items in the invoice?" — answered with page citation
+- "What is the return policy?" — answered from the policy document with citation
+- "Delete all orders" — correctly refused (not in the documents)
 
 ## Technology
 
-- **Python** for document processing and backend logic
-- **OpenAI** for embeddings and answer generation
-- **ChromaDB** for storing and searching document embeddings
-- **Streamlit** for the document-upload and chat interface
+- **Python** — application logic
+- **Google Gemini** — chat and embedding models via the `google-genai` SDK
+- **ChromaDB** — persistent vector store for document embeddings
+- **PyMuPDF** — PDF text extraction with page metadata
+- **python-dotenv** — configuration management
 
-## How it works
+## Repository structure
 
-Add PDF or TXT files to build a searchable personal knowledge base. The app processes the documents, stores searchable embeddings in ChromaDB, and retrieves relevant context when you ask a question. OpenAI is planned for embeddings and answer generation; this requires an API connection and may send document content to OpenAI. A Streamlit chat interface will let users add documents and ask questions. The project is under development; setup instructions will follow once implemented.
+```
+app/
+  config.py        # settings, model IDs, chunking configuration
+  reader_service.py  # PDF/TXT/MD loading with page metadata and stable chunk IDs
+  rag.py           # ChromaDB indexing, retrieval, cited answer generation
+  main.py          # CLI chat entry point
+docs/              # place your PDF, TXT, or MD files here
+.env.example       # configuration template (copy to .env)
+requirements.txt   # pinned Python dependencies
+AGENTS.md          # implementation tracker and project context
+```
+
+## Notes
+
+- Generated databases, vector indexes (`.chroma/`), and `.env` are kept out of version control.
+- Document retrieval and sales query paths are kept separate.
+- The model chooses allowed tools and arguments; Python executes them. The model never invents sales totals.

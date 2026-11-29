@@ -1,0 +1,15 @@
+INVOICE #INV-2024-001
+Date: October 5, 2024
+Vendor: Acme Supplies Co.
+Bill To: Contoso Ltd.
+
+Line Items:
+1. Wireless Keyboard - 2 units @ $45.00 = $90.00
+2. USB-C Hub - 1 unit @ $35.00 = $35.00
+3. Webcam 1080p - 2 units @ $79.99 = $159.98
+
+Subtotal: $284.98
+Tax: $22.80
+Total: $307.78
+
+Payment Terms: Net 30. Payment due by November 4, 2024.

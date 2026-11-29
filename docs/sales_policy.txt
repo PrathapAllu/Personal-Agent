@@ -1,0 +1,15 @@
+SALES POLICY AND ORDER STATUS
+
+Order Status Definitions:
+- Pending: Order received, not yet processed.
+- Processing: Order being prepared for shipment.
+- Shipped: Order has left the warehouse.
+- Delivered: Order delivered to customer.
+- Cancelled: Order cancelled by customer or system.
+
+Sales Regions:
+- North America: United States, Canada, Mexico.
+- Europe: United Kingdom, Germany, France.
+- Asia Pacific: Japan, India, Australia.
+
+Return Policy: Items may be returned within 30 days of delivery for a full refund.
