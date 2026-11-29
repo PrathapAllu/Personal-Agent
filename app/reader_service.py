@@ -1,17 +1,17 @@
 from pathlib import Path
 import fitz  # PyMuPDF
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 DOCS_DIR = Path(__file__).resolve().parent.parent / "docs"
 
 
-def _chunk_text(text: str, size: int, overlap: int):
-    chunks = []
-    step = size - overlap
-    for i in range(0, len(text), step):
-        piece = text[i : i + size].strip()
-        if piece:
-            chunks.append(piece)
-    return chunks
+def _make_splitter(chunk_size: int, chunk_overlap: int):
+    return RecursiveCharacterTextSplitter(
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
+        length_function=len,
+        separators=["\n\n", "\n", ".", " ", ""],
+    )
 
 
 def load_documents(docs_dir=None, chunk_size=500, chunk_overlap=50):
@@ -21,21 +21,22 @@ def load_documents(docs_dir=None, chunk_size=500, chunk_overlap=50):
         print(f"[reader] docs dir not found: {docs_dir}")
         return []
 
+    splitter = _make_splitter(chunk_size, chunk_overlap)
     docs = []
     for f in sorted(docs_dir.iterdir()):
         if not f.is_file():
             continue
         suffix = f.suffix.lower()
         if suffix == ".pdf":
-            docs.extend(_load_pdf(f, chunk_size, chunk_overlap))
+            docs.extend(_load_pdf(f, splitter))
         elif suffix in (".txt", ".md"):
-            docs.extend(_load_text(f, chunk_size, chunk_overlap))
+            docs.extend(_load_text(f, splitter))
         else:
             print(f"[reader] skipping unsupported file: {f.name}")
     return docs
 
 
-def _load_pdf(path: Path, size: int, overlap: int):
+def _load_pdf(path: Path, splitter: RecursiveCharacterTextSplitter):
     docs = []
     try:
         doc = fitz.open(path)
@@ -50,7 +51,8 @@ def _load_pdf(path: Path, size: int, overlap: int):
             text = text.strip()
             if not text:
                 continue  # handle empty pages explicitly
-            for ci, piece in enumerate(_chunk_text(text, size, overlap)):
+            pieces = splitter.split_text(text)
+            for ci, piece in enumerate(pieces):
                 docs.append(
                     {
                         "id": f"{doc_id}:p{page_num}:c{ci}",  # stable chunk id
@@ -65,7 +67,7 @@ def _load_pdf(path: Path, size: int, overlap: int):
     return docs
 
 
-def _load_text(path: Path, size: int, overlap: int):
+def _load_text(path: Path, splitter: RecursiveCharacterTextSplitter):
     docs = []
     try:
         text = path.read_text(encoding="utf-8", errors="ignore").strip()
@@ -78,7 +80,8 @@ def _load_text(path: Path, size: int, overlap: int):
         return docs  # handle empty files explicitly
 
     doc_id = path.stem
-    for ci, piece in enumerate(_chunk_text(text, size, overlap)):
+    pieces = splitter.split_text(text)
+    for ci, piece in enumerate(pieces):
         docs.append(
             {
                 "id": f"{doc_id}:p1:c{ci}",  # stable chunk id
