@@ -1,6 +1,6 @@
-# Sales Insights AI
+# Personal/Sales Insights AI
 
-Sales Insights AI is a local Python application that answers questions about your sales orders and uploaded invoices. It combines document search with read-only sales data tools, selects the right tool autonomously, maintains session context, and returns cited, traceable answers.
+Personal/Sales Insights AI is a local Python application that answers questions about your personal documents or sales orders and uploaded invoices. It combines document search with read-only sales data tools, selects the right tool autonomously, maintains session context, and returns cited, traceable answers.
 
 ## What it does
 
@@ -48,6 +48,8 @@ The app indexes documents from the `docs/` folder on startup, then prompts you t
 
 ### Example questions
 
+- "Which year did I completed my graduation" — answered with page citation
+- "Where was I working in 2019" — answered from the document with citation
 - "What are the line items in the invoice?" — answered with page citation
 - "What is the return policy?" — answered from the policy document with citation
 - "Delete all orders" — correctly refused (not in the documents)
