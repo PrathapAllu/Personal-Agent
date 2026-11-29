@@ -1,6 +1,12 @@
-# Personal/Sales Insights AI
+# Sales Insights AI
 
-Personal/Sales Insights AI is a local Python application that answers questions about your personal documents or sales orders and uploaded invoices. It combines document search with read-only sales data tools, selects the right tool autonomously, maintains session context, and returns cited, traceable answers.
+Sales Insights AI is a local Python application that answers questions about your sales orders and uploaded invoices. It combines document search with read-only sales data tools, selects the right tool autonomously, maintains session context, and returns cited, traceable answers.
+
+## Current status
+
+**Day 1 complete:** Working cited RAG — document ingestion (PDF/TXT/MD), LangChain chunking, ChromaDB vector store, Gemini embeddings and chat, cited answers with source/page references, abstention on insufficient evidence, CLI chat, duplicate-safe re-indexing.
+
+**Day 2 in progress:** Sales agent and context — CSV to SQLite, read-only order count and sales total tools, tool-calling agent, session checkpointers and thread IDs.
 
 ## What it does
 

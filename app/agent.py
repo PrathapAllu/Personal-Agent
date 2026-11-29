@@ -1,0 +1,116 @@
+"""Day 2: LangGraph agent with tool calling.
+
+Wraps sales read-only functions and document search as LangChain tools,
+then builds a ReAct agent backed by LangGraph with a MemorySaver checkpointer
+for per-thread session isolation.
+"""
+from typing import Optional
+
+from langchain_core.tools import tool
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langgraph.prebuilt import create_react_agent
+from langgraph.checkpoint.memory import MemorySaver
+
+from app.config import CHAT_MODEL, GEMINI_API_KEY
+from app.sales import order_count, sales_total
+from app.rag import answer
+
+
+@tool
+def search_documents(query: str) -> str:
+    """Search the user's uploaded documents (invoices, policies, etc.) and return a cited answer.
+
+    Use this for questions about invoice line items, totals, payment terms, return policies,
+    or any document content. Returns the answer with source filename and page citations.
+    """
+    ans, chunks = answer(query)
+    if chunks:
+        sources = []
+        seen = set()
+        for c in chunks:
+            key = (c["source"], c["page"])
+            if key in seen:
+                continue
+            seen.add(key)
+            sources.append(f"{c['source']} (page {c['page']})")
+        source_list = "; ".join(sources)
+        return f"{ans}\nSources: {source_list}"
+    return ans
+
+
+@tool
+def get_order_count(
+    status: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> int:
+    """Count orders matching optional filters.
+
+    Args:
+        status: Order status filter (pending, shipped, delivered, processing, cancelled).
+        start_date: Inclusive start date (YYYY-MM-DD).
+        end_date: Inclusive end date (YYYY-MM-DD).
+    """
+    return order_count(status=status, start_date=start_date, end_date=end_date)
+
+
+@tool
+def get_sales_total(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> float:
+    """Get total sales amount within an optional date range.
+
+    Args:
+        start_date: Inclusive start date (YYYY-MM-DD).
+        end_date: Inclusive end date (YYYY-MM-DD).
+    """
+    return sales_total(start_date=start_date, end_date=end_date)
+
+
+TOOLS = [search_documents, get_order_count, get_sales_total]
+
+_memory = MemorySaver()
+
+_agent = create_react_agent(
+    model=ChatGoogleGenerativeAI(
+        model=CHAT_MODEL,
+        google_api_key=GEMINI_API_KEY,
+        temperature=0,
+    ),
+    tools=TOOLS,
+    checkpointer=_memory,
+    prompt=(
+        "You are a helpful assistant that answers questions about sales orders and uploaded documents. "
+        "Use search_documents for document questions (invoices, policies, etc.). "
+        "Use get_order_count and get_sales_total for sales questions. "
+        "Always include source citations when using search_documents. "
+        "If you cannot find the answer, say so. Do not invent facts."
+    ),
+)
+
+
+def run_agent(question: str, thread_id: str = "default") -> str:
+    """Run the agent with a given question and thread/session ID.
+
+    Args:
+        question: User's natural language question.
+        thread_id: Unique session ID for conversation isolation.
+
+    Returns:
+        The agent's final answer string.
+    """
+    config = {"configurable": {"thread_id": thread_id}}
+    result = _agent.invoke({"messages": [("user", question)]}, config=config)
+    last_msg = result["messages"][-1]
+    content = last_msg.content if hasattr(last_msg, "content") else str(last_msg)
+    # Handle content that is a list of blocks (newer langchain format)
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, dict):
+                parts.append(block.get("text", ""))
+            else:
+                parts.append(str(block))
+        return "".join(parts)
+    return str(content)
