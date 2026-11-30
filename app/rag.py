@@ -1,7 +1,8 @@
-from google import genai
+from openai import OpenAI
 import chromadb
 from app.config import (
-    GEMINI_API_KEY,
+    KILO_API_KEY,
+    KILO_BASE_URL,
     CHAT_MODEL,
     EMBED_MODEL,
     CHUNK_SIZE,
@@ -14,10 +15,10 @@ from app.config import (
 )
 from app.reader_service import load_documents
 
-if not GEMINI_API_KEY:
-    raise RuntimeError("GEMINI_API_KEY not set. Copy .env.example to .env and add your key.")
+if not KILO_API_KEY:
+    raise RuntimeError("KILO_API_KEY not set. Copy .env.example to .env and add your key.")
 
-_client = genai.Client(api_key=GEMINI_API_KEY)
+_client = OpenAI(api_key=KILO_API_KEY, base_url=KILO_BASE_URL)
 
 _chroma = chromadb.PersistentClient(path=str(CHROMA_DIR))
 _collection = _chroma.get_or_create_collection(name=COLLECTION_NAME)
@@ -26,13 +27,13 @@ _collection = _chroma.get_or_create_collection(name=COLLECTION_NAME)
 def _embed(texts):
     if isinstance(texts, str):
         texts = [texts]
-    res = _client.models.embed_content(model=EMBED_MODEL, contents=texts)
-    return [e.values for e in res.embeddings]
+    res = _client.embeddings.create(model=EMBED_MODEL, input=texts)
+    return [e.embedding for e in res.data]
 
 
 def _embed_query(text: str):
-    res = _client.models.embed_content(model=EMBED_MODEL, contents=[text])
-    return res.embeddings[0].values
+    res = _client.embeddings.create(model=EMBED_MODEL, input=[text])
+    return res.data[0].embedding
 
 
 def index_docs():
@@ -116,6 +117,6 @@ def answer(query: str):
         f"[{c['source']}: page {c['page']}] {c['text']}" for c in chunks
     )
     prompt = ANSWER_PROMPT.format(question=query, context=context)
-    resp = _client.models.generate_content(model=CHAT_MODEL, contents=prompt)
-    text = resp.text or ""
+    resp = _client.chat.completions.create(model=CHAT_MODEL, messages=[{"role": "user", "content": prompt}])
+    text = resp.choices[0].message.content or ""
     return text, chunks

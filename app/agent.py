@@ -7,11 +7,11 @@ for per-thread session isolation.
 from typing import Optional
 
 from langchain_core.tools import tool
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openai import ChatOpenAI
 from langgraph.prebuilt import create_react_agent
 from langgraph.checkpoint.memory import MemorySaver
 
-from app.config import CHAT_MODEL, GEMINI_API_KEY
+from app.config import CHAT_MODEL, KILO_API_KEY, KILO_BASE_URL
 from app.sales import order_count, sales_total
 from app.rag import answer
 
@@ -73,9 +73,10 @@ TOOLS = [search_documents, get_order_count, get_sales_total]
 _memory = MemorySaver()
 
 _agent = create_react_agent(
-    model=ChatGoogleGenerativeAI(
+    model=ChatOpenAI(
         model=CHAT_MODEL,
-        google_api_key=GEMINI_API_KEY,
+        api_key=KILO_API_KEY,
+        base_url=KILO_BASE_URL,
         temperature=0,
     ),
     tools=TOOLS,
