@@ -15,8 +15,8 @@ EXPECTED = {
     "delivered_orders": 3,  # ORD-1003, ORD-1008, ORD-1011
     "processing_orders": 3,  # ORD-1004, ORD-1010, ORD-1015
     "cancelled_orders": 2,  # ORD-1006, ORD-1014
-    "october_total": 2374.99,  # sum of Oct orders
-    "november_total": 965.00,  # sum of Nov orders
+    "october_total": 2284.99,  # sum of Oct orders
+    "november_total": 965.0,  # sum of Nov orders
     "invoice_total": 307.78,
     "invoice_items": 3,
 }

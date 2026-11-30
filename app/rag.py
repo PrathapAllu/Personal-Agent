@@ -1,16 +1,15 @@
 from openai import OpenAI
-from google import genai
 import chromadb
+from chromadb.utils import embedding_functions
+import time
 from app.config import (
     KILO_API_KEY,
     KILO_BASE_URL,
     CHAT_MODEL,
-    GEMINI_API_KEY,
-    EMBED_MODEL,
+    FALLBACK_CHAT_MODEL,
     CHUNK_SIZE,
     CHUNK_OVERLAP,
     TOP_K,
-    DISTANCE_THRESHOLD,
     CHROMA_DIR,
     COLLECTION_NAME,
     DOCS_DIR,
@@ -19,14 +18,12 @@ from app.reader_service import load_documents
 
 if not KILO_API_KEY:
     raise RuntimeError("KILO_API_KEY not set. Copy .env.example to .env and add your key.")
-if not GEMINI_API_KEY:
-    raise RuntimeError("GEMINI_API_KEY not set. Copy .env.example to .env and add your key (used for embeddings only).")
 
-# Kilo client for chat completions (OpenAI-compatible)
-_kilo_client = OpenAI(api_key=KILO_API_KEY, base_url=KILO_BASE_URL)
+_client = OpenAI(api_key=KILO_API_KEY, base_url=KILO_BASE_URL)
 
-# Gemini client for embeddings only (separate quota from chat)
-_genai_client = genai.Client(api_key=GEMINI_API_KEY)
+# Local, free embedding function (ONNX all-MiniLM-L6-v2, 384-dim).
+# Avoids paid/quota-limited hosted embedding APIs.
+_embedder = embedding_functions.DefaultEmbeddingFunction()
 
 _chroma = chromadb.PersistentClient(path=str(CHROMA_DIR))
 _collection = _chroma.get_or_create_collection(name=COLLECTION_NAME)
@@ -35,13 +32,11 @@ _collection = _chroma.get_or_create_collection(name=COLLECTION_NAME)
 def _embed(texts):
     if isinstance(texts, str):
         texts = [texts]
-    res = _genai_client.models.embed_content(model=EMBED_MODEL, contents=texts)
-    return [e.values for e in res.embeddings]
+    return _embedder(texts)
 
 
 def _embed_query(text: str):
-    res = _genai_client.models.embed_content(model=EMBED_MODEL, contents=[text])
-    return res.embeddings[0].values
+    return _embedder([text])[0]
 
 
 def index_docs():
@@ -116,6 +111,27 @@ Excerpts:
 Answer:"""
 
 
+def _chat(messages):
+    """Call chat completions with retries and a fallback model.
+
+    The Kilo free auto-router (kilo-auto/free) intermittently returns 404/429/5xx.
+    Retry a few times, then fall back to an alternate free model.
+    """
+    models = [CHAT_MODEL]
+    if FALLBACK_CHAT_MODEL and FALLBACK_CHAT_MODEL not in models:
+        models.append(FALLBACK_CHAT_MODEL)
+
+    last_exc = None
+    for attempt in range(5):
+        model = models[attempt % len(models)]
+        try:
+            return _client.chat.completions.create(model=model, messages=messages)
+        except Exception as exc:  # transient API errors
+            last_exc = exc
+            time.sleep(1.5 * (attempt + 1))
+    raise last_exc
+
+
 def answer(query: str):
     chunks = retrieve(query)
     if not chunks:
@@ -125,9 +141,6 @@ def answer(query: str):
         f"[{c['source']}: page {c['page']}] {c['text']}" for c in chunks
     )
     prompt = ANSWER_PROMPT.format(question=query, context=context)
-    resp = _kilo_client.chat.completions.create(
-        model=CHAT_MODEL,
-        messages=[{"role": "user", "content": prompt}],
-    )
+    resp = _chat([{"role": "user", "content": prompt}])
     text = resp.choices[0].message.content or ""
     return text, chunks

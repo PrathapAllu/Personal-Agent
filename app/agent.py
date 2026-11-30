@@ -9,7 +9,7 @@ from typing import Optional
 
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
-from langgraph.prebuilt import create_react_agent
+from langchain.agents import create_agent
 from langgraph.checkpoint.memory import MemorySaver
 
 from app.config import CHAT_MODEL, KILO_API_KEY, KILO_BASE_URL
@@ -76,7 +76,7 @@ TOOLS = [search_documents, get_order_count, get_sales_total]
 
 _memory = MemorySaver()
 
-_agent = create_react_agent(
+_agent = create_agent(
     model=ChatOpenAI(
         model=CHAT_MODEL,
         api_key=KILO_API_KEY,
@@ -85,8 +85,7 @@ _agent = create_react_agent(
     ),
     tools=TOOLS,
     checkpointer=_memory,
-    max_steps=MAX_TOOL_STEPS,
-    prompt=(
+    system_prompt=(
         "You are a helpful assistant that answers questions about sales orders and uploaded documents. "
         "Use search_documents for document questions (invoices, policies, etc.). "
         "Use get_order_count and get_sales_total for sales questions. "
