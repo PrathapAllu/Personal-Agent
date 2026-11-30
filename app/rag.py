@@ -1,9 +1,11 @@
 from openai import OpenAI
+from google import genai
 import chromadb
 from app.config import (
     KILO_API_KEY,
     KILO_BASE_URL,
     CHAT_MODEL,
+    GEMINI_API_KEY,
     EMBED_MODEL,
     CHUNK_SIZE,
     CHUNK_OVERLAP,
@@ -17,8 +19,14 @@ from app.reader_service import load_documents
 
 if not KILO_API_KEY:
     raise RuntimeError("KILO_API_KEY not set. Copy .env.example to .env and add your key.")
+if not GEMINI_API_KEY:
+    raise RuntimeError("GEMINI_API_KEY not set. Copy .env.example to .env and add your key (used for embeddings only).")
 
-_client = OpenAI(api_key=KILO_API_KEY, base_url=KILO_BASE_URL)
+# Kilo client for chat completions (OpenAI-compatible)
+_kilo_client = OpenAI(api_key=KILO_API_KEY, base_url=KILO_BASE_URL)
+
+# Gemini client for embeddings only (separate quota from chat)
+_genai_client = genai.Client(api_key=GEMINI_API_KEY)
 
 _chroma = chromadb.PersistentClient(path=str(CHROMA_DIR))
 _collection = _chroma.get_or_create_collection(name=COLLECTION_NAME)
@@ -27,13 +35,13 @@ _collection = _chroma.get_or_create_collection(name=COLLECTION_NAME)
 def _embed(texts):
     if isinstance(texts, str):
         texts = [texts]
-    res = _client.embeddings.create(model=EMBED_MODEL, input=texts)
-    return [e.embedding for e in res.data]
+    res = _genai_client.models.embed_content(model=EMBED_MODEL, contents=texts)
+    return [e.values for e in res.embeddings]
 
 
 def _embed_query(text: str):
-    res = _client.embeddings.create(model=EMBED_MODEL, input=[text])
-    return res.data[0].embedding
+    res = _genai_client.models.embed_content(model=EMBED_MODEL, contents=[text])
+    return res.embeddings[0].values
 
 
 def index_docs():
@@ -117,6 +125,9 @@ def answer(query: str):
         f"[{c['source']}: page {c['page']}] {c['text']}" for c in chunks
     )
     prompt = ANSWER_PROMPT.format(question=query, context=context)
-    resp = _client.chat.completions.create(model=CHAT_MODEL, messages=[{"role": "user", "content": prompt}])
+    resp = _kilo_client.chat.completions.create(
+        model=CHAT_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+    )
     text = resp.choices[0].message.content or ""
     return text, chunks

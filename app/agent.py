@@ -2,7 +2,8 @@
 
 Wraps sales read-only functions and document search as LangChain tools,
 then builds a ReAct agent backed by LangGraph with a MemorySaver checkpointer
-for per-thread session isolation.
+for per-thread session isolation. Includes bounded tool-call iterations
+and explicit error handling.
 """
 from typing import Optional
 
@@ -14,6 +15,9 @@ from langgraph.checkpoint.memory import MemorySaver
 from app.config import CHAT_MODEL, KILO_API_KEY, KILO_BASE_URL
 from app.sales import order_count, sales_total
 from app.rag import answer
+
+# Agent execution limits
+MAX_TOOL_STEPS = 10
 
 
 @tool
@@ -81,6 +85,7 @@ _agent = create_react_agent(
     ),
     tools=TOOLS,
     checkpointer=_memory,
+    max_steps=MAX_TOOL_STEPS,
     prompt=(
         "You are a helpful assistant that answers questions about sales orders and uploaded documents. "
         "Use search_documents for document questions (invoices, policies, etc.). "
@@ -102,16 +107,21 @@ def run_agent(question: str, thread_id: str = "default") -> str:
         The agent's final answer string.
     """
     config = {"configurable": {"thread_id": thread_id}}
-    result = _agent.invoke({"messages": [("user", question)]}, config=config)
-    last_msg = result["messages"][-1]
-    content = last_msg.content if hasattr(last_msg, "content") else str(last_msg)
-    # Handle content that is a list of blocks (newer langchain format)
-    if isinstance(content, list):
-        parts = []
-        for block in content:
-            if isinstance(block, dict):
-                parts.append(block.get("text", ""))
-            else:
-                parts.append(str(block))
-        return "".join(parts)
-    return str(content)
+    try:
+        result = _agent.invoke(
+            {"messages": [("user", question)]}, config=config
+        )
+        last_msg = result["messages"][-1]
+        content = last_msg.content if hasattr(last_msg, "content") else str(last_msg)
+        # Handle content that is a list of blocks (newer langchain format)
+        if isinstance(content, list):
+            parts = []
+            for block in content:
+                if isinstance(block, dict):
+                    parts.append(block.get("text", ""))
+                else:
+                    parts.append(str(block))
+            return "".join(parts)
+        return str(content)
+    except Exception as exc:
+        return f"Agent error: {exc}"
