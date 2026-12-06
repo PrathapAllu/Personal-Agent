@@ -5,6 +5,7 @@ then builds a ReAct agent backed by LangGraph with a MemorySaver checkpointer
 for per-thread session isolation. Includes bounded tool-call iterations
 and explicit error handling.
 """
+import time
 from typing import Optional
 
 from langchain_core.tools import tool
@@ -106,21 +107,28 @@ def run_agent(question: str, thread_id: str = "default") -> str:
         The agent's final answer string.
     """
     config = {"configurable": {"thread_id": thread_id}}
-    try:
-        result = _agent.invoke(
-            {"messages": [("user", question)]}, config=config
-        )
-        last_msg = result["messages"][-1]
-        content = last_msg.content if hasattr(last_msg, "content") else str(last_msg)
-        # Handle content that is a list of blocks (newer langchain format)
-        if isinstance(content, list):
-            parts = []
-            for block in content:
-                if isinstance(block, dict):
-                    parts.append(block.get("text", ""))
-                else:
-                    parts.append(str(block))
-            return "".join(parts)
-        return str(content)
-    except Exception as exc:
-        return f"Agent error: {exc}"
+    last_exc = None
+    # Retry a few times on transient API errors (e.g. 429 rate limit) before
+    # falling back to the designed error message; matches the retry behavior
+    # already used by rag._chat for document queries.
+    for attempt in range(3):
+        try:
+            result = _agent.invoke(
+                {"messages": [("user", question)]}, config=config
+            )
+            last_msg = result["messages"][-1]
+            content = last_msg.content if hasattr(last_msg, "content") else str(last_msg)
+            # Handle content that is a list of blocks (newer langchain format)
+            if isinstance(content, list):
+                parts = []
+                for block in content:
+                    if isinstance(block, dict):
+                        parts.append(block.get("text", ""))
+                    else:
+                        parts.append(str(block))
+                return "".join(parts)
+            return str(content)
+        except Exception as exc:  # transient API errors
+            last_exc = exc
+            time.sleep(1.5 * (attempt + 1))
+    return f"Agent error: {last_exc}"
