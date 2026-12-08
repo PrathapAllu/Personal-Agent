@@ -14,7 +14,7 @@ from langchain.agents import create_agent
 from langgraph.checkpoint.memory import MemorySaver
 
 from app.config import CHAT_MODEL, KILO_API_KEY, KILO_BASE_URL
-from app.sales import order_count, sales_total
+from app.mcp.client import get_order_count_mcp, get_sales_total_mcp
 from app.rag import answer
 
 # Agent execution limits
@@ -49,14 +49,14 @@ def get_order_count(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
 ) -> int:
-    """Count orders matching optional filters.
+    """Count orders matching optional filters (via MCP server).
 
     Args:
         status: Order status filter (pending, shipped, delivered, processing, cancelled).
         start_date: Inclusive start date (YYYY-MM-DD).
         end_date: Inclusive end date (YYYY-MM-DD).
     """
-    return order_count(status=status, start_date=start_date, end_date=end_date)
+    return get_order_count_mcp(status=status, start_date=start_date, end_date=end_date)
 
 
 @tool
@@ -64,13 +64,13 @@ def get_sales_total(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
 ) -> float:
-    """Get total sales amount within an optional date range.
+    """Get total sales amount within an optional date range (via MCP server).
 
     Args:
         start_date: Inclusive start date (YYYY-MM-DD).
         end_date: Inclusive end date (YYYY-MM-DD).
     """
-    return sales_total(start_date=start_date, end_date=end_date)
+    return get_sales_total_mcp(start_date=start_date, end_date=end_date)
 
 
 TOOLS = [search_documents, get_order_count, get_sales_total]
