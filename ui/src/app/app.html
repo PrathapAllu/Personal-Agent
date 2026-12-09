@@ -1,0 +1,142 @@
+<!--
+  Static UI shell (Step 2).
+  Everything on this page is mock/local state only.
+  No HTTP calls, no agent, no streaming yet - by design.
+  Mentor tip: read the template top-to-bottom like a page outline:
+  sidebar -> header -> messages -> composer.
+-->
+<div class="shell" [class.sidebar-collapsed]="!sidebarOpen()">
+
+  <!-- ===== Sidebar: brand, new chat, mock session list ===== -->
+  <aside class="sidebar" aria-label="Chat sessions">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <span class="brand-name">{{ appTitle }}</span>
+    </div>
+
+    <button
+      type="button"
+      class="new-chat-btn"
+      (click)="selectSession('session-new-sales')"
+    >
+      <span aria-hidden="true">+</span> New chat
+    </button>
+
+    <p class="sidebar-heading">Mock history</p>
+    <nav class="session-list">
+      @for (session of sessions(); track session.id) {
+        <button
+          type="button"
+          class="session-item"
+          [class.active]="session.id === activeSessionId()"
+          (click)="selectSession(session.id)"
+        >
+          {{ session.title }}
+        </button>
+      }
+    </nav>
+
+    <p class="sidebar-footer">UI shell v0.1<br />Backend not connected yet</p>
+  </aside>
+
+  <!-- ===== Main column ===== -->
+  <main class="main">
+    <header class="topbar">
+      <button
+        type="button"
+        class="icon-btn"
+        aria-label="Toggle sidebar"
+        (click)="toggleSidebar()"
+      >
+        &#9776;
+      </button>
+      <span class="topbar-title">{{ activeSession().title }}</span>
+      <span class="preview-badge">Static preview</span>
+    </header>
+
+    <section class="conversation" aria-label="Conversation">
+      @if (activeSession().messages.length === 0) {
+        <!-- Empty state: shown for a brand-new chat -->
+        <div class="empty-state">
+          <h1>How can I help with your sales data?</h1>
+          <p>Ask about orders, sales totals, invoices, or document content.</p>
+          <div class="quick-prompts">
+            @for (prompt of quickPrompts; track prompt.label) {
+              <button
+                type="button"
+                class="quick-prompt"
+                (click)="useQuickPrompt(prompt.question)"
+              >
+                {{ prompt.label }}
+              </button>
+            }
+          </div>
+        </div>
+      } @else {
+        <!-- Message list: user right-aligned is handled in CSS by role -->
+        @for (message of activeSession().messages; track message.id) {
+          <article class="message" [class.user]="message.role === 'user'">
+            <span class="avatar" aria-hidden="true">
+              {{ message.role === 'user' ? 'You' : 'AI' }}
+            </span>
+            <div class="bubble">
+              <p>{{ message.text }}</p>
+              @if (message.citations) {
+                <p class="citations">
+                  @for (citation of message.citations; track citation.source) {
+                    <span class="citation-chip">
+                      {{ citation.source }} &middot; page {{ citation.page }}
+                    </span>
+                  }
+                </p>
+              }
+            </div>
+          </article>
+        }
+
+        <!-- Illustrative static card: later this renders real tool results -->
+        <article class="message">
+          <span class="avatar" aria-hidden="true">AI</span>
+          <div class="bubble table-card">
+            <p class="table-title">October 2024 sales (mock)</p>
+            <table>
+              <thead>
+                <tr><th>Metric</th><th>Value</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Total sales</td><td>$2,284.99</td></tr>
+                <tr><td>Pending orders</td><td>3</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      }
+    </section>
+
+    <!-- ===== Composer: visual only in this step ===== -->
+    <footer class="composer-wrap">
+      <div class="composer">
+        <label class="visually-hidden" for="question">Ask a question</label>
+        <textarea
+          id="question"
+          name="draft"
+          rows="1"
+          placeholder="Ask about sales orders or invoices..."
+          [ngModel]="draft()"
+          (ngModelChange)="draft.set($event)"
+        ></textarea>
+        <button
+          type="button"
+          class="send-btn"
+          disabled
+          title="Not connected yet - agent integration comes later"
+        >
+          Ask
+        </button>
+      </div>
+      <p class="composer-hint">
+        UI shell only. The agent, streaming, and uploads are intentionally not connected in this step.
+      </p>
+    </footer>
+  </main>
+</div>
