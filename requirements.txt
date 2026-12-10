@@ -8,3 +8,6 @@ langchain==0.3.25
 langgraph==0.2.5
 langchain-openai==0.3.7
 fastmcp==4.2.7
+fastapi==0.166.0
+uvicorn==0.55.0
+httpx==0.28.1

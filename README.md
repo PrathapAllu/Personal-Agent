@@ -16,6 +16,20 @@ Sales Insights AI is a local Python application that answers questions about you
 
 Clone, create a virtualenv, run `pip install -r requirements.txt`, copy `.env.example` to `.env`, add your Kilo Gateway API key, then run `python -m app.main`. Ask questions like "How many orders are pending?" or "What are the line items in the invoice?"
 
+## HTTP API (for the ChatDoc UI client)
+
+The Angular client lives in the separate [ChatDoc](https://github.com/PrathapAllu/ChatDoc) repo and talks to this backend only through `app/api.py`:
+
+```powershell
+python -m uvicorn app.api:app --port 8000
+```
+
+- `GET /health` — liveness probe
+- `POST /api/chat` — one-shot `{question, thread_id}` -> `{answer, thread_id}` (502 on agent failure)
+- `POST /api/chat/stream` — Server-Sent Events: `meta` -> `token`* -> `done`/`error`
+
+The API is a thin adapter over `app.agent` (`run_agent` / `run_agent_stream`); request/response shapes live in `app/schemas.py` and mirror the client's `chat-api.models.ts`.
+
 ## Technology
 
 Python, Kilo Gateway (OpenAI-compatible API), ChromaDB with local ONNX embeddings, LangChain/LangGraph, Pandas + SQLite, pytest.

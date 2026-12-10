@@ -5,9 +5,11 @@ then builds a ReAct agent backed by LangGraph with a MemorySaver checkpointer
 for per-thread session isolation. Includes bounded tool-call iterations
 and explicit error handling.
 """
+import asyncio
 import time
-from typing import Optional
+from typing import AsyncGenerator, Optional
 
+from langchain_core.messages import AIMessageChunk
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 from langchain.agents import create_agent
@@ -96,6 +98,19 @@ _agent = create_agent(
 )
 
 
+def _content_text(content) -> str:
+    """Normalize LangChain message content (str or list of blocks) to plain text."""
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, dict):
+                parts.append(block.get("text", ""))
+            else:
+                parts.append(str(block))
+        return "".join(parts)
+    return str(content)
+
+
 def run_agent(question: str, thread_id: str = "default") -> str:
     """Run the agent with a given question and thread/session ID.
 
@@ -118,17 +133,49 @@ def run_agent(question: str, thread_id: str = "default") -> str:
             )
             last_msg = result["messages"][-1]
             content = last_msg.content if hasattr(last_msg, "content") else str(last_msg)
-            # Handle content that is a list of blocks (newer langchain format)
-            if isinstance(content, list):
-                parts = []
-                for block in content:
-                    if isinstance(block, dict):
-                        parts.append(block.get("text", ""))
-                    else:
-                        parts.append(str(block))
-                return "".join(parts)
-            return str(content)
+            return _content_text(content)
         except Exception as exc:  # transient API errors
             last_exc = exc
             time.sleep(1.5 * (attempt + 1))
     return f"Agent error: {last_exc}"
+
+
+async def run_agent_stream(
+    question: str, thread_id: str = "default"
+) -> AsyncGenerator[str, None]:
+    """Stream the agent's answer token-by-token (used by the SSE API endpoint).
+
+    LangGraph ``stream_mode="messages"`` yields every message chunk produced
+    during the run, including tool-call/tool-result messages. We only forward
+    AIMessageChunk text so the client sees the assistant's words appear live,
+    exactly like ChatGPT, without leaking raw tool outputs.
+
+    Retry policy mirrors run_agent(), with one streaming-specific rule: we may
+    retry only if nothing has been sent yet. Retrying mid-stream would repeat
+    text the user already saw, so once tokens flow, errors propagate instead.
+    """
+    config = {"configurable": {"thread_id": thread_id}}
+    last_exc: Exception | None = None
+
+    for attempt in range(3):
+        yielded = False
+        try:
+            async for chunk, _metadata in _agent.astream(
+                {"messages": [("user", question)]},
+                config=config,
+                stream_mode="messages",
+            ):
+                if not isinstance(chunk, AIMessageChunk):
+                    continue
+                text = _content_text(getattr(chunk, "content", ""))
+                if text:
+                    yielded = True
+                    yield text
+            return
+        except Exception as exc:  # transient API errors (429/5xx/404 router)
+            if yielded:
+                raise
+            last_exc = exc
+            await asyncio.sleep(1.5 * (attempt + 1))
+
+    raise last_exc if last_exc is not None else RuntimeError("agent stream failed")
