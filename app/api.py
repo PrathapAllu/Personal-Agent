@@ -18,13 +18,16 @@ Design notes (enterprise habits):
 """
 import json
 from collections.abc import AsyncGenerator
+from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from app.agent import run_agent, run_agent_stream
-from app.schemas import ChatRequest, ChatResponse, HealthResponse
+from app.config import DOCS_DIR
+from app.rag import index_docs
+from app.schemas import ChatRequest, ChatResponse, HealthResponse, UploadResponse
 
 app = FastAPI(title="Sales Insights AI API")
 
@@ -37,6 +40,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+ALLOWED_EXTENSIONS = {".pdf", ".txt", ".md"}
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 def _sse(payload: dict) -> str:
     """One Server-Sent Event frame: `data: <json>` + blank line."""
@@ -88,4 +93,37 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",  # disable proxy buffering (nginx)
         },
+    )
+
+@app.post("/api/upload", response_model=UploadResponse)
+async def upload_document(file: UploadFile = File(...)) -> UploadResponse:
+    safe_name = Path(file.filename or "").name
+    if not safe_name:
+        raise HTTPException(status_code=400, detail="Filename is required.")
+
+    if Path(safe_name).suffix.lower() not in ALLOWED_EXTENSIONS:
+        allowed = ", ".join(sorted(ALLOWED_EXTENSIONS))
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type. Allowed: {allowed}",
+        )
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="File is empty.")
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File exceeds {MAX_UPLOAD_BYTES // (1024 * 1024)} MB limit.",
+        )
+
+    DOCS_DIR.mkdir(parents=True, exist_ok=True)
+    (DOCS_DIR / safe_name).write_bytes(content)
+
+    chunks = index_docs()
+
+    return UploadResponse(
+        filename=safe_name,
+        chunks_indexed=chunks,
+        status="indexed",
     )

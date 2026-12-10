@@ -20,3 +20,8 @@ class ChatResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str
+
+class UploadResponse(BaseModel):
+    filename: str
+    chunks_indexed: int
+    status: str

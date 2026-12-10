@@ -91,3 +91,32 @@ def test_chat_stream_error_event(monkeypatch):
     events = _parse_sse(body)
     assert events[-1]["type"] == "error"
     assert "model unavailable" in events[-1]["message"]
+
+def test_upload_txt_indexes_document(monkeypatch, tmp_path):
+    monkeypatch.setattr(api_module, "DOCS_DIR", tmp_path)
+    monkeypatch.setattr(api_module, "index_docs", lambda: 3)
+
+    response = client.post(
+        "/api/upload",
+        files={"file": ("notes.txt", b"hello world", "text/plain")},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "filename": "notes.txt",
+        "chunks_indexed": 3,
+        "status": "indexed",
+    }
+    assert (tmp_path / "notes.txt").exists()
+
+
+def test_upload_rejects_exe(monkeypatch, tmp_path):
+    monkeypatch.setattr(api_module, "DOCS_DIR", tmp_path)
+
+    response = client.post(
+        "/api/upload",
+        files={"file": ("evil.exe", b"MZ...", "application/octet-stream")},
+    )
+
+    assert response.status_code == 400
+    assert not (tmp_path / "evil.exe").exists()
