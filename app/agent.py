@@ -1,4 +1,4 @@
-"""Day 2: LangGraph agent with tool calling.
+"""LangGraph agent with tool calling.
 
 Wraps sales read-only functions and document search as LangChain tools,
 then builds a ReAct agent backed by LangGraph with a MemorySaver checkpointer
