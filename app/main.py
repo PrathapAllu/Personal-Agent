@@ -1,4 +1,6 @@
-from app.rag import index_docs, answer
+from app.agent import run_agent
+from app.input_processor import process_input
+from app.rag import index_docs
 
 
 def main():
@@ -14,17 +16,9 @@ def main():
             break
         if not q:
             continue
-        ans, chunks = answer(q)
+        processed = process_input(q)
+        ans = run_agent(q, processed_input=processed)
         print("\n" + ans)
-        if chunks:
-            print("\nSources:")
-            seen = set()
-            for c in chunks:
-                key = (c["source"], c["page"])
-                if key in seen:
-                    continue
-                seen.add(key)
-                print(f"  - {c['source']} (page {c['page']})")
 
 
 if __name__ == "__main__":

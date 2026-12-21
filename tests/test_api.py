@@ -18,12 +18,12 @@ from app.api import app
 client = TestClient(app)
 
 
-async def _fake_stream(question: str, thread_id: str = "default"):
+async def _fake_stream(question: str, thread_id: str = "default", processed_input=None):
     for token in ("Hello ", "streamed ", "world"):
         yield token
 
 
-async def _failing_stream(question: str, thread_id: str = "default"):
+async def _failing_stream(question: str, thread_id: str = "default", processed_input=None):
     raise RuntimeError("model unavailable")
     yield  # pragma: no cover - makes this an async generator
 
@@ -43,14 +43,22 @@ def test_health():
 
 
 def test_chat_returns_answer(monkeypatch):
-    monkeypatch.setattr(api_module, "run_agent", lambda q, thread_id: f"answer to: {q}")
+    monkeypatch.setattr(
+        api_module,
+        "run_agent",
+        lambda q, thread_id, processed_input=None: f"answer to: {q}",
+    )
     resp = client.post("/api/chat", json={"question": "pending?", "thread_id": "t1"})
     assert resp.status_code == 200
     assert resp.json() == {"answer": "answer to: pending?", "thread_id": "t1"}
 
 
 def test_chat_agent_failure_is_502(monkeypatch):
-    monkeypatch.setattr(api_module, "run_agent", lambda q, thread_id: "Agent error: boom")
+    monkeypatch.setattr(
+        api_module,
+        "run_agent",
+        lambda q, thread_id, processed_input=None: "Agent error: boom",
+    )
     resp = client.post("/api/chat", json={"question": "x", "thread_id": "t1"})
     assert resp.status_code == 502
 

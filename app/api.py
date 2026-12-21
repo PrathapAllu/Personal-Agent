@@ -26,6 +26,7 @@ from fastapi.responses import StreamingResponse
 
 from app.agent import run_agent, run_agent_stream
 from app.config import DOCS_DIR
+from app.input_processor import process_input
 from app.rag import index_docs
 from app.schemas import ChatRequest, ChatResponse, HealthResponse, UploadResponse
 
@@ -60,7 +61,12 @@ def chat(request: ChatRequest) -> ChatResponse:
     Sync `def` endpoint: FastAPI runs it in a threadpool, so the blocking
     agent call does not stall the event loop.
     """
-    answer = run_agent(request.question, thread_id=request.thread_id)
+    processed = process_input(request.question)
+    answer = run_agent(
+        request.question,
+        thread_id=request.thread_id,
+        processed_input=processed,
+    )
     if answer.startswith("Agent error:"):
         raise HTTPException(status_code=502, detail=answer)
     return ChatResponse(answer=answer, thread_id=request.thread_id)
@@ -78,8 +84,11 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
     async def event_generator() -> AsyncGenerator[str, None]:
         yield _sse({"type": "meta", "threadId": request.thread_id})
         try:
+            processed = process_input(request.question)
             async for token in run_agent_stream(
-                request.question, thread_id=request.thread_id
+                request.question,
+                thread_id=request.thread_id,
+                processed_input=processed,
             ):
                 yield _sse({"type": "token", "text": token})
             yield _sse({"type": "done", "threadId": request.thread_id})

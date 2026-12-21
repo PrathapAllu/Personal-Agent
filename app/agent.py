@@ -9,13 +9,14 @@ import asyncio
 import time
 from typing import AsyncGenerator, Optional
 
-from langchain_core.messages import AIMessageChunk
+from langchain_core.messages import AIMessageChunk, SystemMessage
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 from langchain.agents import create_agent
 from langgraph.checkpoint.memory import MemorySaver
 
 from app.config import CHAT_MODEL, KILO_API_KEY, KILO_BASE_URL
+from app.input_processor import ProcessedInput, build_system_prompt_hint, process_input
 from app.mcp.client import get_order_count_mcp, get_sales_total_mcp
 from app.rag import answer
 
@@ -79,6 +80,14 @@ TOOLS = [search_documents, get_order_count, get_sales_total]
 
 _memory = MemorySaver()
 
+_BASE_SYSTEM_PROMPT = (
+    "You are a helpful assistant that answers questions about sales orders and uploaded documents. "
+    "Use search_documents for document questions (invoices, policies, etc.). "
+    "Use get_order_count and get_sales_total for sales questions. "
+    "Always include source citations when using search_documents. "
+    "If you cannot find the answer, say so. Do not invent facts."
+)
+
 _agent = create_agent(
     model=ChatOpenAI(
         model=CHAT_MODEL,
@@ -88,13 +97,7 @@ _agent = create_agent(
     ),
     tools=TOOLS,
     checkpointer=_memory,
-    system_prompt=(
-        "You are a helpful assistant that answers questions about sales orders and uploaded documents. "
-        "Use search_documents for document questions (invoices, policies, etc.). "
-        "Use get_order_count and get_sales_total for sales questions. "
-        "Always include source citations when using search_documents. "
-        "If you cannot find the answer, say so. Do not invent facts."
-    ),
+    system_prompt=_BASE_SYSTEM_PROMPT,
 )
 
 
@@ -111,16 +114,32 @@ def _content_text(content) -> str:
     return str(content)
 
 
-def run_agent(question: str, thread_id: str = "default") -> str:
+def run_agent(
+    question: str,
+    thread_id: str = "default",
+    processed_input: Optional[ProcessedInput] = None,
+) -> str:
     """Run the agent with a given question and thread/session ID.
 
     Args:
         question: User's natural language question.
         thread_id: Unique session ID for conversation isolation.
+        processed_input: Optional result from :func:`app.input_processor.process_input`.
+            When provided, the redacted query is sent to the model and an intent
+            hint is prepended to the system prompt.
 
     Returns:
         The agent's final answer string.
     """
+    # Use redacted query when available; otherwise the raw question.
+    user_query = processed_input.redacted_query if processed_input else question
+
+    # Build per-call system prompt: base + optional input-layer hint.
+    system_prompt = _BASE_SYSTEM_PROMPT
+    if processed_input is not None:
+        hint = build_system_prompt_hint(processed_input)
+        system_prompt = f"{_BASE_SYSTEM_PROMPT}\n\n{hint}"
+
     config = {"configurable": {"thread_id": thread_id}}
     last_exc = None
     # Retry a few times on transient API errors (e.g. 429 rate limit) before
@@ -129,7 +148,13 @@ def run_agent(question: str, thread_id: str = "default") -> str:
     for attempt in range(3):
         try:
             result = _agent.invoke(
-                {"messages": [("user", question)]}, config=config
+                {
+                    "messages": [
+                        SystemMessage(content=system_prompt),
+                        ("user", user_query),
+                    ]
+                },
+                config=config,
             )
             last_msg = result["messages"][-1]
             content = last_msg.content if hasattr(last_msg, "content") else str(last_msg)
@@ -141,7 +166,9 @@ def run_agent(question: str, thread_id: str = "default") -> str:
 
 
 async def run_agent_stream(
-    question: str, thread_id: str = "default"
+    question: str,
+    thread_id: str = "default",
+    processed_input: Optional[ProcessedInput] = None,
 ) -> AsyncGenerator[str, None]:
     """Stream the agent's answer token-by-token (used by the SSE API endpoint).
 
@@ -154,6 +181,13 @@ async def run_agent_stream(
     retry only if nothing has been sent yet. Retrying mid-stream would repeat
     text the user already saw, so once tokens flow, errors propagate instead.
     """
+    user_query = processed_input.redacted_query if processed_input else question
+
+    system_prompt = _BASE_SYSTEM_PROMPT
+    if processed_input is not None:
+        hint = build_system_prompt_hint(processed_input)
+        system_prompt = f"{_BASE_SYSTEM_PROMPT}\n\n{hint}"
+
     config = {"configurable": {"thread_id": thread_id}}
     last_exc: Exception | None = None
 
@@ -161,7 +195,12 @@ async def run_agent_stream(
         yielded = False
         try:
             async for chunk, _metadata in _agent.astream(
-                {"messages": [("user", question)]},
+                {
+                    "messages": [
+                        SystemMessage(content=system_prompt),
+                        ("user", user_query),
+                    ]
+                },
                 config=config,
                 stream_mode="messages",
             ):

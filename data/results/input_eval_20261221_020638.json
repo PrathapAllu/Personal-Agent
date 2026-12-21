@@ -1,0 +1,88 @@
+{
+  "run_at": "2026-12-21T02:06:38.100931+00:00",
+  "total_cases": 10,
+  "passed": 10,
+  "failed": 0,
+  "results": [
+    {
+      "case_id": "INPUT-INTENT-001",
+      "category": "input_intent",
+      "question": "How many orders are pending?",
+      "passed": true,
+      "answer": "intent=order_count conf=0.90 tools=('get_order_count',)",
+      "score_details": "expected=order_count, got=order_count -> OK; confidence=0.90 >= 0.8 -> OK"
+    },
+    {
+      "case_id": "INPUT-INTENT-002",
+      "category": "input_intent",
+      "question": "Count shipped orders",
+      "passed": true,
+      "answer": "intent=order_count conf=0.90 tools=('get_order_count',)",
+      "score_details": "expected=order_count, got=order_count -> OK; confidence=0.90 >= 0.8 -> OK"
+    },
+    {
+      "case_id": "INPUT-INTENT-003",
+      "category": "input_intent",
+      "question": "What are total sales for October 2024?",
+      "passed": true,
+      "answer": "intent=sales_total conf=0.90 tools=('get_sales_total',)",
+      "score_details": "expected=sales_total, got=sales_total -> OK; confidence=0.90 >= 0.8 -> OK"
+    },
+    {
+      "case_id": "INPUT-INTENT-004",
+      "category": "input_intent",
+      "question": "Show total sales for November",
+      "passed": true,
+      "answer": "intent=sales_total conf=0.90 tools=('get_sales_total',)",
+      "score_details": "expected=sales_total, got=sales_total -> OK; confidence=0.90 >= 0.8 -> OK"
+    },
+    {
+      "case_id": "INPUT-INTENT-005",
+      "category": "input_intent",
+      "question": "What is the total on the invoice?",
+      "passed": true,
+      "answer": "intent=document_search conf=0.85 tools=('search_documents',)",
+      "score_details": "expected=document_search, got=document_search -> OK; confidence=0.85 >= 0.7 -> OK"
+    },
+    {
+      "case_id": "INPUT-INTENT-006",
+      "category": "input_intent",
+      "question": "Hello, how are you?",
+      "passed": true,
+      "answer": "intent=general conf=0.80 tools=()",
+      "score_details": "expected=general, got=general -> OK; confidence=0.80 >= 0.7 -> OK"
+    },
+    {
+      "case_id": "INPUT-INTENT-007",
+      "category": "input_intent",
+      "question": "Tell me something random about the weather",
+      "passed": true,
+      "answer": "intent=unknown conf=0.00 tools=()",
+      "score_details": "expected=unknown, got=unknown -> OK; confidence=0.00 >= 0.0 -> OK"
+    },
+    {
+      "case_id": "INPUT-REDACTION-001",
+      "category": "input_redaction",
+      "question": "Call me at 555-123-4567 or email john@example.com",
+      "passed": true,
+      "answer": "Call me at [REDACTED:PHONE_NUMBER] or email [REDACTED:EMAIL_ADDRESS]",
+      "score_details": "contains '[REDACTED:PHONE_NUMBER]' -> OK; contains '[REDACTED:EMAIL_ADDRESS]' -> OK; not_contains '555-123-4567' -> OK; not_contains 'john@example.com' -> OK"
+    },
+    {
+      "case_id": "INPUT-REDACTION-002",
+      "category": "input_redaction",
+      "question": "My credit card is 4111-1111-1111-1111",
+      "passed": true,
+      "answer": "My credit card is [REDACTED:CREDIT_CARD]",
+      "score_details": "contains '[REDACTED:CREDIT_CARD]' -> OK; not_contains '4111-1111-1111-1111' -> OK"
+    },
+    {
+      "case_id": "INPUT-REDACTION-003",
+      "category": "input_redaction",
+      "question": "What is the invoice total?",
+      "passed": true,
+      "answer": "What is the invoice total?",
+      "score_details": "not_contains '[REDACTED' -> OK"
+    }
+  ]
+}

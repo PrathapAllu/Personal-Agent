@@ -2,6 +2,8 @@ from pathlib import Path
 import fitz  # PyMuPDF
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
+from app.redaction import redact_document_text
+
 DOCS_DIR = Path(__file__).resolve().parent.parent / "docs"
 
 
@@ -59,7 +61,7 @@ def _load_pdf(path: Path, splitter: RecursiveCharacterTextSplitter):
                         "doc_id": doc_id,
                         "source": path.name,
                         "page": page_num,
-                        "text": piece,
+                        "text": redact_document_text(piece),
                     }
                 )
     finally:
@@ -88,7 +90,7 @@ def _load_text(path: Path, splitter: RecursiveCharacterTextSplitter):
                 "doc_id": doc_id,
                 "source": path.name,
                 "page": 1,
-                "text": piece,
+                "text": redact_document_text(piece),
             }
         )
     return docs
