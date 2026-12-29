@@ -33,6 +33,7 @@ Sales Insights AI is a local Python application that combines document search (R
 
 ## 🏗️ Architecture
 
+```mermaid
 flowchart TD
     A[CLI / HTTP API] --> B[Input Processor]
     B --> C[PII Redaction - Presidio]
@@ -43,6 +44,7 @@ flowchart TD
     G --> H[PDF/TXT/MD ingestion - PII redacted]
     E --> I[Kilo Gateway LLM]
     I --> J[Cited Answer]
+```
 
 **Ingestion:** documents are validated, PII-redacted, chunked, embedded with local ONNX, and stored in ChromaDB.
 
